@@ -2,6 +2,12 @@
 
 All notable changes to this provider. Versions follow [Semantic Versioning](https://semver.org). The release process is in [RELEASING.md](RELEASING.md).
 
+## Unreleased
+
+FEATURES:
+
+* **New Resource:** `prepaidhost_cloud_server` — billed per started hour from the balance; `destroy` deletes immediately; billing ends with the current hour. Creates with an `Idempotency-Key`, so a retried apply never buys a second server. Needs the `cloud:write` scope.
+
 ## 0.1.0 (October 26, 2026)
 
 First release.

@@ -61,6 +61,10 @@ type State struct {
 	// IDEMPOTENCY_IN_PROGRESS that many times before it is replayed.
 	SlowOrderAnswers int
 
+	// CloudProvisionPolls is how many GET /cloud/servers/{id} a new cloud
+	// server answers "provisioning" before it is "running" (default 1).
+	CloudProvisionPolls int
+
 	nextID    int64
 	nextOrder int
 	nextIP    int
@@ -106,16 +110,17 @@ func newState() *State {
 		prices[k] = v
 	}
 	return &State{
-		Prices:             prices,
-		Promos:             map[string]float64{},
-		UnavailableDomains: map[string]bool{},
-		Resources:          map[string]map[int64]map[string]any{},
-		Orders:             map[string]*Order{},
-		Idempotency:        map[string]*IdempotencyEntry{},
-		ProvisionPolls:     1,
-		ProvisionOutcome:   "active",
-		Provisioners:       map[string]func(item, attrs map[string]any){},
-		nextID:             1000,
+		Prices:              prices,
+		Promos:              map[string]float64{},
+		UnavailableDomains:  map[string]bool{},
+		Resources:           map[string]map[int64]map[string]any{},
+		Orders:              map[string]*Order{},
+		Idempotency:         map[string]*IdempotencyEntry{},
+		ProvisionPolls:      1,
+		ProvisionOutcome:    "active",
+		CloudProvisionPolls: 1,
+		Provisioners:        map[string]func(item, attrs map[string]any){},
+		nextID:              1000,
 	}
 }
 
