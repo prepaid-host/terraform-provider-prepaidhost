@@ -2,7 +2,7 @@
 
 All notable changes to this provider. Versions follow [Semantic Versioning](https://semver.org). The release process is in [RELEASING.md](RELEASING.md).
 
-## Unreleased
+## 0.2.0 (December 4, 2026)
 
 FEATURES:
 
