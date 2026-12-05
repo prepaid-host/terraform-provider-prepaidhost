@@ -5,6 +5,7 @@ package testapi
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"time"
 )
@@ -14,9 +15,24 @@ const ResourceCloudServer = "cloud_server"
 
 // cloudPlans mirrors a part of config/cloud.php (monthly price = cap, gross).
 var cloudPlans = map[string]map[string]any{
-	"cs1": {"cores": 1, "memory_gb": 2, "disk_gb": 40, "price_monthly": 3.99},
-	"cs2": {"cores": 2, "memory_gb": 4, "disk_gb": 60, "price_monthly": 5.79},
-	"cm1": {"cores": 2, "memory_gb": 8, "disk_gb": 80, "price_monthly": 8.99},
+	"cs1": {"family": "s", "cores": 1, "memory_gb": 2, "disk_gb": 40, "price_monthly": 3.99},
+	"cs2": {"family": "s", "cores": 2, "memory_gb": 4, "disk_gb": 60, "price_monthly": 5.79},
+	"cm1": {"family": "m", "cores": 2, "memory_gb": 8, "disk_gb": 80, "price_monthly": 8.99},
+}
+
+// cloudCapHours is cloud.cap_hours: hourly price = monthly price / 672.
+const cloudCapHours = 672
+
+// CloudImages is GET /cloud/images (the selectable vServer templates).
+var CloudImages = []map[string]any{
+	{"id": 72, "name": "Debian 12", "os_family": "linux"},
+	{"id": 73, "name": "Debian 13", "os_family": "linux"},
+	{"id": 80, "name": "Ubuntu 24.04", "os_family": "linux"},
+	{"id": 90, "name": "Windows Server 2022", "os_family": "windows"},
+}
+
+func cloudHourly(monthly float64) float64 {
+	return float64(int(monthly/cloudCapHours*10000+0.5)) / 10000
 }
 
 // Cloud servers like the API: POST /cloud/servers (Idempotency-Key header as
@@ -24,6 +40,11 @@ var cloudPlans = map[string]map[string]any{
 // answers "provisioning" for CloudProvisionPolls reads, then "running".
 func init() {
 	register(func(s *Server) {
+		s.Handle(http.MethodGet, "/cloud/server-types", handleCloudServerTypes)
+		s.Handle(http.MethodGet, "/cloud/locations", handleCloudLocations)
+		s.Handle(http.MethodGet, "/cloud/images", func(*State, *Request) Response { return OK(CloudImages) })
+		s.Handle(http.MethodGet, "/cloud/usage", handleCloudUsage)
+		s.Handle(http.MethodGet, "/cloud/servers", handleListCloudServers)
 		s.Handle(http.MethodPost, "/cloud/servers", handleCreateCloudServer)
 		s.Handle(http.MethodGet, "/cloud/servers/{id}", handleGetCloudServer)
 		s.Handle(http.MethodPatch, "/cloud/servers/{id}", handleUpdateCloudServer)
@@ -38,27 +59,106 @@ func presentCloudServer(attrs map[string]any) map[string]any {
 	if polls, _ := attrs["provision_polls"].(int); polls > 0 {
 		status = "provisioning"
 	}
+	// Billing starts once the installation is done.
+	var billingStarted any
+	if status != "provisioning" {
+		billingStarted = attrs["created_at"]
+	}
 	return map[string]any{
-		"id":               attrs["id"],
-		"name":             attrs["name"],
-		"status":           status,
-		"server_type":      attrs["server_type"],
-		"location":         attrs["location"],
-		"image_id":         attrs["image_id"],
-		"cores":            plan["cores"],
-		"memory_gb":        plan["memory_gb"],
-		"disk_gb":          plan["disk_gb"],
-		"ipv4":             []any{"203.0.113." + strconv.FormatInt(attrs["id"].(int64)%250, 10)},
-		"client_reference": attrs["client_reference"],
-		"created_at":       attrs["created_at"],
+		"id":                 attrs["id"],
+		"name":               attrs["name"],
+		"status":             status,
+		"server_type":        attrs["server_type"],
+		"location":           attrs["location"],
+		"image_id":           attrs["image_id"],
+		"cores":              plan["cores"],
+		"memory_gb":          plan["memory_gb"],
+		"disk_gb":            plan["disk_gb"],
+		"ipv4":               []any{"203.0.113." + strconv.FormatInt(attrs["id"].(int64)%250, 10)},
+		"client_reference":   attrs["client_reference"],
+		"created_at":         attrs["created_at"],
+		"billing_started_at": billingStarted,
 		"billing": map[string]any{
-			"price_hourly":      float64(int(monthly/672*10000+0.5)) / 10000,
+			"price_hourly":      cloudHourly(monthly),
 			"price_monthly_cap": monthly,
+			"month":             time.Now().UTC().Format("2006-01"),
 			"month_to_date":     0.0,
 			"capped":            false,
+			"paid_until":        attrs["created_at"],
 			"currency":          "EUR",
 		},
 	}
+}
+
+// handleCloudServerTypes answers like the API: the plans as a list plus
+// cap_hours and billing_unit_seconds in meta.
+func handleCloudServerTypes(*State, *Request) Response {
+	keys := make([]string, 0, len(cloudPlans))
+	for k := range cloudPlans {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	types := make([]any, 0, len(keys))
+	for _, k := range keys {
+		p := cloudPlans[k]
+		types = append(types, map[string]any{
+			"id":            k,
+			"name":          map[string]string{"cs1": "CS1", "cs2": "CS2", "cm1": "CM1"}[k],
+			"family":        p["family"],
+			"cores":         p["cores"],
+			"memory_gb":     p["memory_gb"],
+			"disk_gb":       p["disk_gb"],
+			"price_monthly": p["price_monthly"],
+			"price_hourly":  cloudHourly(p["price_monthly"].(float64)),
+		})
+	}
+	return Response{Status: http.StatusOK, Body: map[string]any{
+		"success": true,
+		"result":  types,
+		"meta":    map[string]any{"cap_hours": cloudCapHours, "billing_unit_seconds": 3600},
+	}}
+}
+
+func handleCloudLocations(*State, *Request) Response {
+	return OK([]any{map[string]any{"id": "fra1", "city": "Frankfurt am Main", "country": "DE", "datacenter": "maincubes FRA01"}})
+}
+
+// handleListCloudServers is GET /cloud/servers with the optional
+// client_reference filter, ordered by id.
+func handleListCloudServers(st *State, r *Request) Response {
+	ref := r.URL.Query().Get("client_reference")
+	out := []any{}
+	for _, id := range st.ResourceIDs(ResourceCloudServer) {
+		attrs, _ := st.Resource(ResourceCloudServer, id)
+		if ref != "" && attrs["client_reference"] != ref {
+			continue
+		}
+		out = append(out, presentCloudServer(attrs))
+	}
+	return OK(out)
+}
+
+// handleCloudUsage is GET /cloud/usage: balance, the hourly cost of all
+// cloud servers and how many hours the balance lasts (null without servers).
+func handleCloudUsage(st *State, _ *Request) Response {
+	burn := 0.0
+	ids := st.ResourceIDs(ResourceCloudServer)
+	for _, id := range ids {
+		attrs, _ := st.Resource(ResourceCloudServer, id)
+		burn += cloudHourly(cloudPlans[attrs["server_type"].(string)]["price_monthly"].(float64))
+	}
+	var runtime any
+	if burn > 0 {
+		runtime = int(st.Balance / burn)
+	}
+	return OK(map[string]any{
+		"balance":       round2(st.Balance),
+		"hourly_burn":   float64(int(burn*10000+0.5)) / 10000,
+		"runtime_hours": runtime,
+		"servers":       len(ids),
+		"limits":        map[string]any{"servers": 2, "cores": 4, "memory_gb": 8},
+		"currency":      "EUR",
+	})
 }
 
 func handleCreateCloudServer(st *State, r *Request) Response {

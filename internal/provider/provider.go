@@ -172,6 +172,12 @@ func (p *PrepaidHostProvider) DataSources(_ context.Context) []func() datasource
 	return []func() datasource.DataSource{
 		NewBalanceDataSource,
 		NewCatalogDataSource,
+		NewCloudImagesDataSource,
+		NewCloudLocationsDataSource,
+		NewCloudServerDataSource,
+		NewCloudServerTypesDataSource,
+		NewCloudServersDataSource,
+		NewCloudUsageDataSource,
 	}
 }
 
