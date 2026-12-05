@@ -253,7 +253,7 @@ func handleDeleteCloudServer(st *State, r *Request) Response {
 }
 
 // handleResizeCloudServer is POST /cloud/servers/{id}/resize as specified:
-// {"server_type"} → 200 {"success":true,"data":<server>,"meta":{"restart":true}};
+// {"server_type"} → 200 {"success":true,"result":<server>,"meta":{"restart":true}};
 // errors RESIZE_NOT_POSSIBLE (409, still installing), DISK_SHRINK (422) and
 // UNKNOWN_SERVER_TYPE (422). The server answers "stopped" for one read
 // (restart), then "running" with the new type.
@@ -278,7 +278,7 @@ func handleResizeCloudServer(st *State, r *Request) Response {
 	attrs["resize_polls"] = 1
 	return Response{Status: http.StatusOK, Body: map[string]any{
 		"success": true,
-		"data":    presentCloudServer(attrs),
+		"result":  presentCloudServer(attrs),
 		"meta":    map[string]any{"restart": true},
 	}}
 }

@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -101,7 +100,7 @@ func (r *cloudServerResource) Schema(_ context.Context, _ resource.SchemaRequest
 			"`terraform apply` creates the server and waits until it is installed; billing starts then. " +
 			"`terraform destroy` **deletes the server immediately**; billing ends with the current hour — " +
 			"unlike `prepaidhost_vserver`, which only switches off auto-renewal.\n\n" +
-			"Creating needs a Bearer token with the `cloud:write` scope and consent to the order terms; reading needs `cloud:read`. " +
+			"Creating and resizing need a Bearer token with the `cloud:write` scope and consent to the order terms; reading needs `cloud:read`. " +
 			"Changing `server_type` resizes the server in place (it is restarted) unless the new type has a smaller disk. " +
 			"Snapshots, firewall and reverse DNS are managed with `prepaidhost_snapshot`, `prepaidhost_firewall` and `prepaidhost_rdns` on the same id.",
 		Attributes: map[string]schema.Attribute{
@@ -401,15 +400,10 @@ func (r *cloudServerResource) Update(ctx context.Context, req resource.UpdateReq
 // resize changes the server type in place and waits until the server runs
 // with the new type again (the API restarts it).
 func (r *cloudServerResource) resize(ctx context.Context, id int64, serverType string) error {
-	// The contract answers {"success":true,"data":<server>,"meta":{...}}; the
-	// other cloud endpoints use "result". Either is accepted; the server is
-	// read again below anyway.
-	var out struct {
-		Data   json.RawMessage `json:"data"`
-		Result json.RawMessage `json:"result"`
-	}
-	err := r.client.DoRaw(client.AllowThrottleRetry(ctx), http.MethodPost,
-		"/cloud/servers/"+strconv.FormatInt(id, 10)+"/resize", map[string]any{"server_type": serverType}, &out)
+	// The answer is the server in "result" (meta.restart: it is restarted);
+	// it is read again below until the restart is done.
+	err := r.client.Do(client.AllowThrottleRetry(ctx), http.MethodPost,
+		"/cloud/servers/"+strconv.FormatInt(id, 10)+"/resize", map[string]any{"server_type": serverType}, nil, nil)
 	if err != nil {
 		return err
 	}
