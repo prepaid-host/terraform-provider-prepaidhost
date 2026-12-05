@@ -69,6 +69,12 @@ type State struct {
 	// entries with "address": null, like the API at the time of writing.
 	RdnsIPv6WithoutAddress bool
 
+	// SnapshotTaskTicks is how many reads of the snapshot or task list a
+	// snapshot task runs (default 1); SnapshotTaskOutcome is its final state
+	// ("OK" by default, anything else fails it).
+	SnapshotTaskTicks   int
+	SnapshotTaskOutcome string
+
 	nextID    int64
 	nextOrder int
 	nextIP    int
