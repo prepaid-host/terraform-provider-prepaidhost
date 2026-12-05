@@ -162,6 +162,7 @@ func (p *PrepaidHostProvider) Resources(_ context.Context) []func() resource.Res
 		NewDNSRecordResource,
 		NewDomainContactResource,
 		NewDomainResource,
+		NewFirewallResource,
 		NewRdnsResource,
 		NewSSHKeyResource,
 		NewSnapshotResource,
