@@ -2,7 +2,7 @@
 
 All notable changes to this provider. Versions follow [Semantic Versioning](https://semver.org). The release process is in [RELEASING.md](RELEASING.md).
 
-## 0.3.0 (unreleased)
+## 0.3.0 (December 5, 2026)
 
 FEATURES:
 
@@ -15,10 +15,6 @@ ENHANCEMENTS:
 
 * `prepaidhost_cloud_server`: changing `server_type` now **resizes the server in place** (`POST /cloud/servers/{id}/resize`, restart included; the new hourly price applies from the next full hour) instead of replacing it. A type with a smaller disk than the server still replaces it — the plan shows which of the two happens.
 * API errors of endpoints that answer `{"success":false,"message":"..."}` now show that message.
-
-NOTES:
-
-* IPv6 reverse DNS records are listed by the API without their address at the moment, so a changed or removed IPv6 record is not detected; IPv4 records are.
 
 ## 0.2.0 (December 4, 2026)
 

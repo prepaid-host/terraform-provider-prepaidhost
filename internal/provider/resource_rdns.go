@@ -69,8 +69,6 @@ func (r *rdnsResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		MarkdownDescription: "The reverse DNS (PTR) record of one address of a cloud server or root server " +
 			"(`/rootserver/{id}/rdns`). IPv4 addresses must be assigned to the server, IPv6 addresses must lie in its /64 prefix.\n\n" +
 			"`destroy` resets an IPv4 address to the platform default `" + defaultPTR + "` and removes an IPv6 record.\n\n" +
-			"**IPv6 drift detection is limited:** the API currently lists IPv6 records without their address, so a changed or " +
-			"removed IPv6 record is only noticed when the API returns the address. IPv4 records are always checked.\n\n" +
 			"Import with `server_id/address`, e.g. `terraform import prepaidhost_rdns.mail 12345/203.0.113.10`.\n\n" +
 			"Needs a token with the scopes `rootserver:network:read` and `rootserver:network:write`.",
 		Attributes: map[string]schema.Attribute{

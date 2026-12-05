@@ -11,8 +11,6 @@ The reverse DNS (PTR) record of one address of a cloud server or root server (`/
 
 `destroy` resets an IPv4 address to the platform default `ip.rdns.prepaid-host.com` and removes an IPv6 record.
 
-**IPv6 drift detection is limited:** the API currently lists IPv6 records without their address, so a changed or removed IPv6 record is only noticed when the API returns the address. IPv4 records are always checked.
-
 Import with `server_id/address`, e.g. `terraform import prepaidhost_rdns.mail 12345/203.0.113.10`.
 
 Needs a token with the scopes `rootserver:network:read` and `rootserver:network:write`.
