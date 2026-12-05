@@ -180,6 +180,25 @@ func TestAccCloudServer_ResizeRefused(t *testing.T) {
 	)
 }
 
+// The resize charges a reserve like an order: 402 INSUFFICIENT_BALANCE is reported, the state keeps the old type.
+func TestAccCloudServer_ResizeInsufficientBalance(t *testing.T) {
+	api := testapi.New(t)
+	api.InjectResponse(http.MethodPost, "/cloud/servers/{id}/resize", 1,
+		testapi.Fail(http.StatusPaymentRequired, "INSUFFICIENT_BALANCE", "The balance does not cover the reserve.", map[string]any{"missing_amount": 3.5}))
+
+	accTest(t,
+		resource.TestStep{Config: cloudConfig(api, "web-01", "cs1")},
+		resource.TestStep{
+			Config:      cloudConfig(api, "web-01", "cs2"),
+			ExpectError: re(`(?s)Could not resize the cloud server.*HTTP 402 INSUFFICIENT_BALANCE`),
+		},
+		resource.TestStep{
+			Config:   cloudConfig(api, "web-01", "cs1"),
+			PlanOnly: true,
+		},
+	)
+}
+
 func TestAccCloudServer_UnknownTypeFails(t *testing.T) {
 	api := testapi.New(t)
 
