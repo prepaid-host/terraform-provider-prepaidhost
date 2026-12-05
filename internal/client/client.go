@@ -242,6 +242,9 @@ func (c *Client) send(ctx context.Context, method, path string, body any, out an
 
 	url := c.endpoint + "/" + strings.TrimLeft(path, "/")
 	retryTransient, retryThrottled := retryPolicy(method, path, headers)
+	if throttleRetryAllowed(ctx) {
+		retryThrottled = true
+	}
 
 	attempt, throttled := 0, 0
 	for {
@@ -326,6 +329,9 @@ type envelope struct {
 	Success *bool           `json:"success"`
 	Result  json.RawMessage `json:"result"`
 	Error   json.RawMessage `json:"error"`
+	// Message is the top-level message some endpoints (the root server
+	// firewall) send instead of an error object: {"success":false,"message":"..."}.
+	Message string `json:"message"`
 }
 
 func decode(status int, raw []byte, out any) error {
@@ -387,8 +393,11 @@ func envelopeError(status int, env envelope) *APIError {
 	var msg string
 	if json.Unmarshal(env.Result, &msg) == nil {
 		apiErr.Message = msg
-	} else if len(env.Result) > 0 {
+	} else if len(env.Result) > 0 && string(env.Result) != "null" {
 		apiErr.Message = string(env.Result)
+	}
+	if apiErr.Message == "" {
+		apiErr.Message = env.Message
 	}
 	return apiErr
 }
@@ -438,6 +447,23 @@ func retryPolicy(method, path string, headers map[string]string) (transient, thr
 		}
 	}
 	return false, false
+}
+
+type throttleRetryKey struct{}
+
+// AllowThrottleRetry returns a context under which Do and DoRaw also repeat a
+// write that was refused with HTTP 429. The API's rate limit refuses a
+// request before it runs, so this is safe for every write; the client still
+// does it only where the caller asks, for writes whose caller checks the
+// outcome by reading again (rDNS, snapshots, firewall rules). Network errors
+// and 5xx answers of writes are still not repeated.
+func AllowThrottleRetry(ctx context.Context) context.Context {
+	return context.WithValue(ctx, throttleRetryKey{}, true)
+}
+
+func throttleRetryAllowed(ctx context.Context) bool {
+	v, _ := ctx.Value(throttleRetryKey{}).(bool)
+	return v
 }
 
 // IsThrottled reports whether err is an HTTP 429 Too Many Requests answer
