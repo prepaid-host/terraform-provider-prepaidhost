@@ -65,6 +65,10 @@ type State struct {
 	// server answers "provisioning" before it is "running" (default 1).
 	CloudProvisionPolls int
 
+	// RdnsIPv6WithoutAddress makes GET /rootserver/{id}/rdns answer the IPv6
+	// entries with "address": null, like the API at the time of writing.
+	RdnsIPv6WithoutAddress bool
+
 	nextID    int64
 	nextOrder int
 	nextIP    int
