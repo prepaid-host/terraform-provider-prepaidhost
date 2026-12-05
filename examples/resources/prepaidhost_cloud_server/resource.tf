@@ -7,7 +7,7 @@ resource "prepaidhost_ssh_key" "laptop" {
 
 resource "prepaidhost_cloud_server" "web" {
   name        = "web-01"
-  server_type = "cs2" # 2 vCPU / 4 GB RAM / 60 GB NVMe
+  server_type = "cs2" # 2 vCPU / 4 GB RAM / 60 GB NVMe; a bigger type resizes in place (restart)
   location    = "fra1"
   image_id    = 72 # see GET /api/cloud/images
   ssh_key_ids = [prepaidhost_ssh_key.laptop.id]

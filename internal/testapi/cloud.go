@@ -49,6 +49,7 @@ func init() {
 		s.Handle(http.MethodGet, "/cloud/servers/{id}", handleGetCloudServer)
 		s.Handle(http.MethodPatch, "/cloud/servers/{id}", handleUpdateCloudServer)
 		s.Handle(http.MethodDelete, "/cloud/servers/{id}", handleDeleteCloudServer)
+		s.Handle(http.MethodPost, "/cloud/servers/{id}/resize", handleResizeCloudServer)
 	})
 }
 
@@ -56,6 +57,9 @@ func presentCloudServer(attrs map[string]any) map[string]any {
 	plan := cloudPlans[attrs["server_type"].(string)]
 	monthly := plan["price_monthly"].(float64)
 	status := "running"
+	if polls, _ := attrs["resize_polls"].(int); polls > 0 {
+		status = "stopped" // restarting after a resize
+	}
 	if polls, _ := attrs["provision_polls"].(int); polls > 0 {
 		status = "provisioning"
 	}
@@ -217,8 +221,10 @@ func handleGetCloudServer(st *State, r *Request) Response {
 		return Fail(http.StatusNotFound, "NOT_FOUND", "Cloud server not found.", nil)
 	}
 	out := presentCloudServer(attrs)
-	if polls, _ := attrs["provision_polls"].(int); polls > 0 {
-		attrs["provision_polls"] = polls - 1
+	for _, k := range []string{"provision_polls", "resize_polls"} {
+		if polls, _ := attrs[k].(int); polls > 0 {
+			attrs[k] = polls - 1
+		}
 	}
 	return OK(out)
 }
@@ -244,4 +250,35 @@ func handleDeleteCloudServer(st *State, r *Request) Response {
 	}
 	delete(st.Resources[ResourceCloudServer], id)
 	return OK(map[string]any{"id": id, "status": "deleted", "refunded": 0.0})
+}
+
+// handleResizeCloudServer is POST /cloud/servers/{id}/resize as specified:
+// {"server_type"} → 200 {"success":true,"data":<server>,"meta":{"restart":true}};
+// errors RESIZE_NOT_POSSIBLE (409, still installing), DISK_SHRINK (422) and
+// UNKNOWN_SERVER_TYPE (422). The server answers "stopped" for one read
+// (restart), then "running" with the new type.
+func handleResizeCloudServer(st *State, r *Request) Response {
+	attrs, ok := st.cloudServer(r)
+	if !ok {
+		return Fail(http.StatusNotFound, "NOT_FOUND", "Cloud server not found.", nil)
+	}
+	newType, _ := r.BodyMap()["server_type"].(string)
+	plan, known := cloudPlans[newType]
+	if !known {
+		return Fail(http.StatusUnprocessableEntity, "UNKNOWN_SERVER_TYPE", "Unknown server type "+newType+".", nil)
+	}
+	if polls, _ := attrs["provision_polls"].(int); polls > 0 {
+		return Fail(http.StatusConflict, "RESIZE_NOT_POSSIBLE", "The server is still being installed.", nil)
+	}
+	current := cloudPlans[attrs["server_type"].(string)]
+	if plan["disk_gb"].(int) < current["disk_gb"].(int) {
+		return Fail(http.StatusUnprocessableEntity, "DISK_SHRINK", "The disk of the new server type is smaller.", nil)
+	}
+	attrs["server_type"] = newType
+	attrs["resize_polls"] = 1
+	return Response{Status: http.StatusOK, Body: map[string]any{
+		"success": true,
+		"data":    presentCloudServer(attrs),
+		"meta":    map[string]any{"restart": true},
+	}}
 }

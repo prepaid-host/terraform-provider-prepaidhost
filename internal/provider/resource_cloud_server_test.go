@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"github.com/prepaid-host/terraform-provider-prepaidhost/internal/testapi"
@@ -91,22 +92,90 @@ func TestAccCloudServer_CreateRenameImportDelete(t *testing.T) {
 	}
 }
 
-func TestAccCloudServer_TypeChangeReplaces(t *testing.T) {
+// A bigger type is a resize in place: same id, no new server.
+func TestAccCloudServer_TypeChangeResizesInPlace(t *testing.T) {
 	api := testapi.New(t)
+	var firstID string
 
 	accTest(t,
-		resource.TestStep{Config: cloudConfig(api, "web-01", "cs1")},
 		resource.TestStep{
-			Config: cloudConfig(api, "web-01", "cm1"),
+			Config: cloudConfig(api, "web-01", "cs1"),
+			Check:  resource.TestCheckResourceAttrWith(cloudAddr, "id", func(v string) error { firstID = v; return nil }),
+		},
+		resource.TestStep{
+			Config: cloudConfig(api, "web-01", "cs2"),
 			Check: resource.ComposeAggregateTestCheckFunc(
-				resource.TestCheckResourceAttr(cloudAddr, "memory_gb", "8"),
+				resource.TestCheckResourceAttr(cloudAddr, "server_type", "cs2"),
+				resource.TestCheckResourceAttr(cloudAddr, "cores", "2"),
+				resource.TestCheckResourceAttr(cloudAddr, "disk_gb", "60"),
+				resource.TestCheckResourceAttr(cloudAddr, "status", "running"),
+				resource.TestCheckResourceAttrWith(cloudAddr, "id", func(v string) error {
+					if v != firstID {
+						return fmt.Errorf("id changed from %s to %s: the server was replaced", firstID, v)
+					}
+					return nil
+				}),
 				func(*terraform.State) error {
-					if n := api.CallCount(http.MethodDelete, "/cloud/servers/{id}"); n != 1 {
-						return fmt.Errorf("DELETE calls = %d, want 1 (replace)", n)
+					if n := api.CallCount(http.MethodPost, "/cloud/servers/{id}/resize"); n != 1 {
+						return fmt.Errorf("resize calls = %d, want 1", n)
+					}
+					if n := api.CallCount(http.MethodDelete, "/cloud/servers/{id}"); n != 0 {
+						return fmt.Errorf("DELETE calls = %d, want 0 (in place)", n)
+					}
+					for _, r := range api.Requests() {
+						if r.Pattern == "/cloud/servers/{id}/resize" && !strings.Contains(string(r.Body), `"server_type":"cs2"`) {
+							return fmt.Errorf("resize body = %s", r.Body)
+						}
 					}
 					return nil
 				},
 			),
+		},
+	)
+}
+
+// A type with a smaller disk cannot be resized to: the server is replaced.
+func TestAccCloudServer_SmallerDiskReplaces(t *testing.T) {
+	api := testapi.New(t)
+
+	accTest(t,
+		resource.TestStep{Config: cloudConfig(api, "web-01", "cm1")},
+		resource.TestStep{
+			Config: cloudConfig(api, "web-01", "cs1"),
+			ConfigPlanChecks: resource.ConfigPlanChecks{
+				PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(cloudAddr, plancheck.ResourceActionDestroyBeforeCreate)},
+			},
+			Check: resource.ComposeAggregateTestCheckFunc(
+				resource.TestCheckResourceAttr(cloudAddr, "memory_gb", "2"),
+				func(*terraform.State) error {
+					if n := api.CallCount(http.MethodDelete, "/cloud/servers/{id}"); n != 1 {
+						return fmt.Errorf("DELETE calls = %d, want 1 (replace)", n)
+					}
+					if n := api.CallCount(http.MethodPost, "/cloud/servers/{id}/resize"); n != 0 {
+						return fmt.Errorf("resize calls = %d, want 0", n)
+					}
+					return nil
+				},
+			),
+		},
+	)
+}
+
+func TestAccCloudServer_ResizeRefused(t *testing.T) {
+	api := testapi.New(t)
+	api.InjectResponse(http.MethodPost, "/cloud/servers/{id}/resize", 1,
+		testapi.Fail(http.StatusConflict, "RESIZE_NOT_POSSIBLE", "A task is running on the server.", nil))
+
+	accTest(t,
+		resource.TestStep{Config: cloudConfig(api, "web-01", "cs1")},
+		resource.TestStep{
+			Config:      cloudConfig(api, "web-01", "cs2"),
+			ExpectError: re(`(?s)Could not resize the cloud server.*RESIZE_NOT_POSSIBLE`),
+		},
+		// The state still has the old type; the next apply resizes.
+		resource.TestStep{
+			Config: cloudConfig(api, "web-01", "cs2"),
+			Check:  resource.TestCheckResourceAttr(cloudAddr, "server_type", "cs2"),
 		},
 	)
 }
