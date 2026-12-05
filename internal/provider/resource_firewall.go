@@ -113,8 +113,8 @@ func (r *firewallResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 			"the next step from what it just read, so positions that shift — through its own earlier writes or a change made " +
 			"elsewhere at the same time — never make it change the wrong rule. A changed rule is edited in place, new rules are " +
 			"added on top, superfluous ones deleted. Changes are not atomic: while an apply runs, the server briefly has a mix of " +
-			"old and new rules. Adding a rule at the end of a long list rewrites every rule below the top (rules can only be " +
-			"inserted on top), so put rules you add often first.\n\n" +
+			"old and new rules. A rule added at the top costs one write; a rule added further down costs one write per rule " +
+			"below the top, because new rules can only be inserted on top and the others are then rewritten in place.\n\n" +
 			"Rules created in the panel with settings this resource cannot express (a macro, an interface, logging, an ICMP type) " +
 			"are counted in `unsupported_rules` and replaced by the next apply.\n\n" +
 			"Whether the firewall is switched on and its default policies are shown in `firewall_enabled`, `policy_in` and " +

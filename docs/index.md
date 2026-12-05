@@ -1,12 +1,12 @@
 ---
 page_title: "Provider: Prepaid-Host"
 description: |-
-  Order and manage Prepaid-Host vServers, domains, DNS records, SSH keys and domain contacts with Terraform or OpenTofu.
+  Order and manage Prepaid-Host cloud servers, vServers, domains, DNS records, SSH keys and domain contacts with Terraform or OpenTofu.
 ---
 
 # Prepaid-Host Provider
 
-The Prepaid-Host provider orders and manages [Prepaid-Host](https://prepaid-host.com) resources: vServers, domains, DNS records, SSH keys and domain contacts. It works the same with Terraform and OpenTofu.
+The Prepaid-Host provider orders and manages [Prepaid-Host](https://prepaid-host.com) resources: cloud servers (billed per hour) with their firewall, snapshots and reverse DNS, vServers, domains, DNS records, SSH keys and domain contacts. It works the same with Terraform and OpenTofu.
 
 **Orders are paid from the prepaid balance of your account.** Creating a `prepaidhost_vserver` or `prepaidhost_domain` charges the balance immediately. Read this page before the first `apply`.
 

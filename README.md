@@ -1,6 +1,6 @@
 # Terraform / OpenTofu Provider for Prepaid-Host
 
-The `prepaid-host/prepaidhost` provider manages [Prepaid-Host](https://prepaid-host.com) resources with Terraform or OpenTofu: SSH keys, domain contacts, vServers, domains and DNS records. Orders are paid from the prepaid balance of your account.
+The `prepaid-host/prepaidhost` provider manages [Prepaid-Host](https://prepaid-host.com) resources with Terraform or OpenTofu: cloud servers (billed per hour) with firewall, snapshots and reverse DNS, SSH keys, domain contacts, vServers, domains and DNS records. Orders are paid from the prepaid balance of your account.
 
 > **Status:** in development, not yet published in the Terraform or OpenTofu Registry. Documentation: [`docs/`](docs/index.md). Release process: [RELEASING.md](RELEASING.md).
 

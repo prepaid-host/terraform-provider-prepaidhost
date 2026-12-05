@@ -11,7 +11,7 @@ A cloud server: a KVM server billed **per started hour** from the prepaid balanc
 
 `terraform apply` creates the server and waits until it is installed; billing starts then. `terraform destroy` **deletes the server immediately**; billing ends with the current hour — unlike `prepaidhost_vserver`, which only switches off auto-renewal.
 
-Creating needs a Bearer token with the `cloud:write` scope and consent to the order terms; reading needs `cloud:read`. Power, snapshots, firewall and reverse DNS use the root server endpoints with the same id.
+Creating and resizing need a Bearer token with the `cloud:write` scope and consent to the order terms; reading needs `cloud:read`. Changing `server_type` resizes the server in place (it is restarted) unless the new type has a smaller disk. Snapshots, firewall and reverse DNS are managed with `prepaidhost_snapshot`, `prepaidhost_firewall` and `prepaidhost_rdns` on the same id.
 
 ## Example Usage
 
@@ -25,7 +25,7 @@ resource "prepaidhost_ssh_key" "laptop" {
 
 resource "prepaidhost_cloud_server" "web" {
   name        = "web-01"
-  server_type = "cs2" # 2 vCPU / 4 GB RAM / 60 GB NVMe
+  server_type = "cs2" # 2 vCPU / 4 GB RAM / 60 GB NVMe; a bigger type resizes in place (restart)
   location    = "fra1"
   image_id    = 72 # see GET /api/cloud/images
   ssh_key_ids = [prepaidhost_ssh_key.laptop.id]
@@ -47,7 +47,7 @@ output "web_ipv4" {
 ### Required
 
 - `image_id` (Number) Operating system image (template id from `GET /api/cloud/images`). Changing it replaces the server.
-- `server_type` (String) Server type, e.g. `cs2` (2 vCPU / 4 GB) or `cm2` (4 vCPU / 16 GB). See `GET /api/cloud/server-types`. Changing it replaces the server.
+- `server_type` (String) Server type, e.g. `cs2` (2 vCPU / 4 GB) or `cm2` (4 vCPU / 16 GB); see `prepaidhost_cloud_server_types`. Changing it **resizes the server in place** (`POST /cloud/servers/{id}/resize`): the server is restarted, and the new hourly price applies from the next full hour. A type with a **smaller disk** than the server has cannot be resized to — the plan then **replaces** the server (a new server, the old one and its data are deleted).
 
 ### Optional
 
