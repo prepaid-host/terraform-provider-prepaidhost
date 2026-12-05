@@ -54,8 +54,8 @@ func init() {
 }
 
 func presentCloudServer(attrs map[string]any) map[string]any {
-	plan := cloudPlans[attrs["server_type"].(string)]
-	monthly := plan["price_monthly"].(float64)
+	plan := cloudPlans[asString(attrs["server_type"])]
+	monthly, _ := plan["price_monthly"].(float64)
 	status := "running"
 	if polls, _ := attrs["resize_polls"].(int); polls > 0 {
 		status = "stopped" // restarting after a resize
@@ -78,7 +78,7 @@ func presentCloudServer(attrs map[string]any) map[string]any {
 		"cores":              plan["cores"],
 		"memory_gb":          plan["memory_gb"],
 		"disk_gb":            plan["disk_gb"],
-		"ipv4":               []any{"203.0.113." + strconv.FormatInt(attrs["id"].(int64)%250, 10)},
+		"ipv4":               []any{"203.0.113." + strconv.FormatInt(toInt(attrs["id"])%250, 10)},
 		"client_reference":   attrs["client_reference"],
 		"created_at":         attrs["created_at"],
 		"billing_started_at": billingStarted,
@@ -105,6 +105,7 @@ func handleCloudServerTypes(*State, *Request) Response {
 	types := make([]any, 0, len(keys))
 	for _, k := range keys {
 		p := cloudPlans[k]
+		monthly, _ := p["price_monthly"].(float64)
 		types = append(types, map[string]any{
 			"id":            k,
 			"name":          map[string]string{"cs1": "CS1", "cs2": "CS2", "cm1": "CM1"}[k],
@@ -113,7 +114,7 @@ func handleCloudServerTypes(*State, *Request) Response {
 			"memory_gb":     p["memory_gb"],
 			"disk_gb":       p["disk_gb"],
 			"price_monthly": p["price_monthly"],
-			"price_hourly":  cloudHourly(p["price_monthly"].(float64)),
+			"price_hourly":  cloudHourly(monthly),
 		})
 	}
 	return Response{Status: http.StatusOK, Body: map[string]any{
@@ -149,7 +150,8 @@ func handleCloudUsage(st *State, _ *Request) Response {
 	ids := st.ResourceIDs(ResourceCloudServer)
 	for _, id := range ids {
 		attrs, _ := st.Resource(ResourceCloudServer, id)
-		burn += cloudHourly(cloudPlans[attrs["server_type"].(string)]["price_monthly"].(float64))
+		monthly, _ := cloudPlans[asString(attrs["server_type"])]["price_monthly"].(float64)
+		burn += cloudHourly(monthly)
 	}
 	var runtime any
 	if burn > 0 {
@@ -270,8 +272,8 @@ func handleResizeCloudServer(st *State, r *Request) Response {
 	if polls, _ := attrs["provision_polls"].(int); polls > 0 {
 		return Fail(http.StatusConflict, "RESIZE_NOT_POSSIBLE", "The server is still being installed.", nil)
 	}
-	current := cloudPlans[attrs["server_type"].(string)]
-	if plan["disk_gb"].(int) < current["disk_gb"].(int) {
+	current := cloudPlans[asString(attrs["server_type"])]
+	if toInt(plan["disk_gb"]) < toInt(current["disk_gb"]) {
 		return Fail(http.StatusUnprocessableEntity, "DISK_SHRINK", "The disk of the new server type is smaller.", nil)
 	}
 	attrs["server_type"] = newType
@@ -281,4 +283,10 @@ func handleResizeCloudServer(st *State, r *Request) Response {
 		"result":  presentCloudServer(attrs),
 		"meta":    map[string]any{"restart": true},
 	}}
+}
+
+// asString returns v if it is a string, "" otherwise.
+func asString(v any) string {
+	s, _ := v.(string)
+	return s
 }

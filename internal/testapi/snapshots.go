@@ -232,7 +232,7 @@ func (s *Server) Snapshots(serverID int64) []string {
 			return
 		}
 		for _, snap := range serverSnapshots(attrs) {
-			names = append(names, snap["name"].(string))
+			names = append(names, asString(snap["name"]))
 		}
 	})
 	return names

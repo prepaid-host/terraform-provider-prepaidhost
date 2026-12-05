@@ -51,7 +51,7 @@ func (st *State) anyServer(r *Request) (map[string]any, bool) {
 // serverIPv4 lists the IPv4 addresses of a cloud or root server.
 func serverIPv4(attrs map[string]any) []string {
 	if _, cloud := attrs["server_type"]; cloud {
-		return []string{"203.0.113." + strconv.FormatInt(attrs["id"].(int64)%250, 10)}
+		return []string{"203.0.113." + strconv.FormatInt(toInt(attrs["id"])%250, 10)}
 	}
 	var out []string
 	if list, ok := attrs["ip_addresses"].([]map[string]any); ok {
